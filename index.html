@@ -34,9 +34,49 @@
     <button class="add" id="uploadBtn">＋</button>
 <input type="file" id="videoInput" accept="video/*" hidden>
     <button>♡<small>Activity</small></button>
-    <button>♙<small>Profile</small></button>
+    <button id="profileBtn">♙<small>Profile</small></button>
 </nav>
 
-<script src="script.js"></script>
+
+<section id="noxProfile">
+    <div class="profile-top">
+        <button id="closeProfile">←</button>
+        <h2>NØX PROFILE</h2>
+        <span>⚙️</span>
+    </div>
+
+    <div class="profile-head">
+        <label for="avatarInput">
+            <img id="avatarPreview"
+            src="https://placehold.co/120x120/171722/00eaff?text=NOX">
+            <span>📷</span>
+        </label>
+        <input type="file" id="avatarInput" accept="image/*" hidden>
+
+        <h2 id="profileName">NØX Creator</h2>
+        <p id="profileNick">@nox_creator</p>
+        <p id="profileBio">Welcome to my NØX profile 🚀</p>
+
+        <button id="editProfile">✏️ Edit profile</button>
+    </div>
+
+    <div class="profile-stats">
+        <div><b id="myVideoCount">0</b><small>Videos</small></div>
+        <div><b id="myLikeCount">0</b><small>Likes</small></div>
+        <div><b id="mySavedCount">0</b><small>Saved</small></div>
+    </div>
+
+    <div class="profile-tabs">
+        <button>🎬 Videos</button>
+        <button>❤️ Likes</button>
+        <button>🔁 Reposts</button>
+        <button>🔖 Saved</button>
+    </div>
+
+    <div id="profileContent">
+        <p>Welcome to NØX SHORTS!</p>
+    </div>
+</section>
+\n<script src="script.js"></script>
 </body>
 </html>
