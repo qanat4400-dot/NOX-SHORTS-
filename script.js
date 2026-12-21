@@ -8,17 +8,20 @@ const videos = [
     {
         src: "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4",
         author: "@nox_nature",
-        caption: "Beautiful nature 🌸"
+        caption: "Beautiful nature 🌸",
+        category: "nature"
     },
     {
         src: "https://media.w3.org/2010/05/bunny/trailer.mp4",
         author: "@nox_movies",
-        caption: "Big Buck Bunny 🐰"
+        caption: "Big Buck Bunny 🐰",
+        category: "animals"
     },
     {
         src: "https://media.w3.org/2010/05/sintel/trailer.mp4",
         author: "@nox_cinema",
-        caption: "Sintel 🎬"
+        caption: "Sintel 🎬",
+        category: "gaming"
     }
 ];
 
@@ -36,12 +39,16 @@ const observer = new IntersectionObserver(entries => {
     });
 }, { threshold: 0.65 });
 
-function addVideo(src, author, caption) {
+let activeCategory = "all";
+
+function addVideo(src, author, caption, category = "all") {
     const card = document.createElement("div");
     card.className = "video";
     card.dataset.src = src;
     card.dataset.author = author;
     card.dataset.caption = caption;
+    card.dataset.category = category;
+    card.style.display = activeCategory === "all" || activeCategory === category ? "" : "none";
 
     card.innerHTML = `
         <video muted loop playsinline preload="metadata"></video>
@@ -52,10 +59,9 @@ function addVideo(src, author, caption) {
         <div class="actions">
             <button class="like">♡ <small>0</small></button>
             <button class="comment">💬</button>
+            <button class="save">🔖</button>
             <button class="share">↗</button>
             <button class="sound">🔇</button>
-            <button class="save">🔖</button>
-            <button class="repost">🔁</button>
         </div>
     `;
 
@@ -82,8 +88,6 @@ function addVideo(src, author, caption) {
     const saveBtn = card.querySelector(".save");
     saveBtn.onclick = () => toggleNoxSaved(card, saveBtn);
 
-    const repostBtn = card.querySelector(".repost");
-    repostBtn.onclick = () => toggleNoxRepost(card, repostBtn);
 
     soundBtn.onclick = () => {
         video.muted = !video.muted;
@@ -119,29 +123,54 @@ function addVideo(src, author, caption) {
 
     card.querySelector(".comment").onclick = () => openComments(card);
 
-    card.querySelector(".share").onclick = async () => {
-        const shareData = {
-            title: "NØX SHORTS",
-            text: author + " — " + caption,
-            url: location.href
-        };
+    card.querySelector(".share").onclick = () => {
+        document.getElementById("noxShareMenu")?.remove();
 
-        if (navigator.share) {
-            try {
-                await navigator.share(shareData);
-            } catch (error) {
-                console.log("Share cancelled");
-            }
-        } else if (navigator.clipboard) {
+        const menu = document.createElement("div");
+        menu.id = "noxShareMenu";
+        menu.innerHTML = `
+            <div class="nox-share-box">
+                <h2>NØX SHARE</h2>
+                <button id="noxCopyLink">🔗 Сілтемені көшіру</button>
+                <button id="noxNativeShare">📤 Бөлісу</button>
+                <button id="noxShareRepost">🔁 Repost</button>
+                <button id="noxCloseShare">✕ Жабу</button>
+            </div>
+        `;
+        document.body.appendChild(menu);
+
+        menu.querySelector("#noxCloseShare").onclick = () => menu.remove();
+
+        menu.querySelector("#noxCopyLink").onclick = async () => {
             try {
                 await navigator.clipboard.writeText(location.href);
-                alert("NØX SHORTS сілтемесі көшірілді!");
-            } catch (error) {
-                alert("Сілтемені көшіру мүмкін болмады.");
+                alert("Сілтеме көшірілді!");
+            } catch {
+                prompt("Сілтемені көшір:", location.href);
             }
-        } else {
-            prompt("Сілтемені көшір:", location.href);
-        }
+        };
+
+        menu.querySelector("#noxNativeShare").onclick = async () => {
+            try {
+                if (navigator.share) {
+                    await navigator.share({
+                        title: "NØX SHORTS",
+                        text: author + " — " + caption,
+                        url: location.href
+                    });
+                } else {
+                    await navigator.clipboard.writeText(location.href);
+                    alert("Сілтеме көшірілді!");
+                }
+            } catch (error) {
+                console.log("Share:", error.message);
+            }
+        };
+
+        menu.querySelector("#noxShareRepost").onclick = () => {
+            toggleNoxRepost(card, menu.querySelector("#noxShareRepost"));
+            menu.remove();
+        };
     };
 
     feed.appendChild(card);
@@ -150,7 +179,7 @@ function addVideo(src, author, caption) {
     observer.observe(card);
 }
 
-videos.forEach(v => addVideo(v.src, v.author, v.caption));
+videos.forEach(v => addVideo(v.src, v.author, v.caption, v.category));
 
 uploadBtn.onclick = () => videoInput.click();
 
@@ -168,29 +197,75 @@ videoInput.onchange = () => {
 
 console.log("NØX SHORTS AUTO FEED READY");
 
-// NØX INFINITE VIDEO FEED
-let nextBatch = 1;
+
+// NØX PIXABAY VIDEO FEED
+let nextPage = 1;
+let loadingVideos = false;
+let hasMoreVideos = true;
+let loadedPixabayIds = new Set();
+
+async function loadPixabayVideos(category = activeCategory, reset = false) {
+    if (loadingVideos || (!hasMoreVideos && !reset)) return;
+
+    loadingVideos = true;
+
+    if (reset) {
+        nextPage = 1;
+        hasMoreVideos = true;
+        loadedPixabayIds.clear();
+        feed.innerHTML = "";
+    }
+
+    try {
+        const response = await fetch(
+            `http://127.0.0.1:3000/api/videos?category=${encodeURIComponent(category)}&page=${nextPage}`
+        );
+
+        if (!response.ok) throw new Error("API error: " + response.status);
+
+        const data = await response.json();
+
+        const freshVideos = (data.videos || []).filter(v => {
+            if (loadedPixabayIds.has(v.id)) return false;
+            loadedPixabayIds.add(v.id);
+            return true;
+        });
+
+        freshVideos.forEach(v => {
+            addVideo(v.src, v.author, v.caption, v.category);
+        });
+
+        hasMoreVideos = freshVideos.length > 0;
+        nextPage++;
+
+        console.log("NØX PIXABAY:", freshVideos.length, "videos loaded");
+
+    } catch (error) {
+        console.error("NØX PIXABAY ERROR:", error.message);
+
+        if (reset && feed.children.length === 0) {
+            videos.forEach(v => {
+                addVideo(v.src, v.author, v.caption, v.category);
+            });
+        }
+    } finally {
+        loadingVideos = false;
+    }
+}
 
 feed.addEventListener("scroll", () => {
     const nearBottom =
         feed.scrollTop + feed.clientHeight >= feed.scrollHeight - 500;
 
     if (nearBottom) {
-        videos.forEach(v => {
-            addVideo(
-                v.src,
-                v.author,
-                v.caption + " • " + nextBatch
-            );
-        });
-
-        nextBatch++;
-        console.log("NØX: MORE VIDEOS LOADED");
+        loadPixabayVideos();
     }
 });
 
+loadPixabayVideos("all", true);
 
-// NØX COMMENTS SYSTEM
+console.log("NØX PIXABAY FEED READY");
+// NØX COMMENTS SYSTEM — PERSISTENT
 function openComments(card) {
     let panel = document.getElementById("noxComments");
 
@@ -232,30 +307,61 @@ function openComments(card) {
     }
 
     panel.style.display = "flex";
+
     const list = document.getElementById("commentList");
-    list.innerHTML = "";
-
-    if (!card.noxComments) card.noxComments = [];
-
-    card.noxComments.forEach(comment => {
-        const item = document.createElement("p");
-        item.textContent = comment;
-        list.appendChild(item);
-    });
-
     const input = document.getElementById("commentText");
+    const send = document.getElementById("sendComment");
+
+    const commentKey = "nox_comments_" + encodeURIComponent(card.dataset.src);
+    let comments = [];
+
+    try {
+        comments = JSON.parse(localStorage.getItem(commentKey) || "[]");
+        if (!Array.isArray(comments)) comments = [];
+    } catch {
+        comments = [];
+    }
+
+    function renderComments() {
+        list.innerHTML = "";
+
+        comments.forEach(comment => {
+            const item = document.createElement("div");
+            item.className = "nox-comment-item";
+
+            const author = document.createElement("strong");
+            author.textContent = "@" + comment.username;
+
+            const message = document.createElement("p");
+            message.textContent = comment.text;
+
+            item.append(author, message);
+            list.appendChild(item);
+        });
+    }
+
+    renderComments();
     input.value = "";
 
-    document.getElementById("sendComment").onclick = () => {
+    send.onclick = () => {
         const value = input.value.trim();
         if (!value) return;
 
-        card.noxComments.push(value);
+        let username =
+            localStorage.getItem(noxProfileKeys.nick) ||
+            localStorage.getItem("nox_account_username") ||
+            "guest";
 
-        const item = document.createElement("p");
-        item.textContent = value;
-        list.appendChild(item);
+        username = username.replace(/^@/, "").trim() || "guest";
 
+        comments.push({
+            username,
+            text: value,
+            time: Date.now()
+        });
+
+        localStorage.setItem(commentKey, JSON.stringify(comments));
+        renderComments();
         input.value = "";
     };
 }
@@ -375,6 +481,53 @@ console.log("NØX PROFILE AUTO SAVE READY");
 
 
 
+
+// NØX PROFILE VIDEO RENDERER
+function renderNoxProfileVideos(keys, emptyText) {
+    const content = document.getElementById("profileContent");
+    content.innerHTML = "";
+
+    if (!keys.length) {
+        content.textContent = emptyText;
+        return;
+    }
+
+    keys.forEach(key => {
+        try {
+            const data = JSON.parse(key);
+            const item = document.createElement("div");
+            item.style.cssText =
+                "background:#171722;padding:12px;margin:12px 0;border-radius:14px;text-align:left;";
+
+            const video = document.createElement("video");
+            video.src = data.src;
+            video.controls = true;
+            video.playsInline = true;
+            video.preload = "metadata";
+            video.style.cssText =
+                "width:100%;max-height:300px;object-fit:contain;border-radius:10px;background:#000;";
+
+            video.onerror = () => {
+                video.style.display = "none";
+                const error = document.createElement("p");
+                error.textContent = "Бұл видео қайта жүктелмейді.";
+                item.appendChild(error);
+            };
+
+            const author = document.createElement("b");
+            author.textContent = data.author || "NØX creator";
+
+            const caption = document.createElement("p");
+            caption.textContent = data.caption || "";
+
+            item.append(video, author, caption);
+            content.appendChild(item);
+        } catch (error) {
+            console.error("NØX PROFILE VIDEO ERROR:", error);
+        }
+    });
+}
+
 // NØX LIKES SYSTEM V2
 function getNoxLikes() {
     try {
@@ -408,28 +561,9 @@ function updateNoxLike(card, liked) {
 }
 
 function showNoxLikes() {
-    const content = document.getElementById("profileContent");
     const likes = getNoxLikes();
-
     document.getElementById("myLikeCount").textContent = likes.length;
-    content.innerHTML = "";
-
-    if (!likes.length) {
-        content.textContent = "Әзірге лайк басылған видео жоқ ❤️";
-        return;
-    }
-
-    likes.forEach(key => {
-        const video = JSON.parse(key);
-        const item = document.createElement("div");
-        item.style.cssText = "background:#171722;padding:14px;margin:10px 0;border-radius:12px;text-align:left;";
-        const author = document.createElement("b");
-        author.textContent = video.author;
-        const caption = document.createElement("p");
-        caption.textContent = video.caption;
-        item.append(author, caption);
-        content.appendChild(item);
-    });
+    renderNoxProfileVideos(likes, "Әзірге лайк басылған видео жоқ ❤️");
 }
 
 document.querySelectorAll(".profile-tabs button")[1].onclick = showNoxLikes;
@@ -479,28 +613,9 @@ function restoreNoxSaved(card) {
 }
 
 function showNoxSaved() {
-    const content = document.getElementById("profileContent");
     const saved = getNoxSaved();
-
     document.getElementById("mySavedCount").textContent = saved.length;
-    content.innerHTML = "";
-
-    if (!saved.length) {
-        content.textContent = "Әзірге сақталған видео жоқ 🔖";
-        return;
-    }
-
-    saved.forEach(key => {
-        const video = JSON.parse(key);
-        const item = document.createElement("div");
-        item.style.cssText = "background:#171722;padding:14px;margin:10px 0;border-radius:12px;text-align:left;";
-        const author = document.createElement("b");
-        author.textContent = video.author;
-        const caption = document.createElement("p");
-        caption.textContent = video.caption;
-        item.append(author, caption);
-        content.appendChild(item);
-    });
+    renderNoxProfileVideos(saved, "Әзірге сақталған видео жоқ 🔖");
 }
 
 document.querySelectorAll(".profile-tabs button")[3].onclick = showNoxSaved;
@@ -551,26 +666,457 @@ function restoreNoxRepost(card) {
 }
 
 function showNoxReposts() {
-    const content = document.getElementById("profileContent");
     const reposts = getNoxReposts();
-    content.innerHTML = "";
-
-    if (!reposts.length) {
-        content.textContent = "Әзірге Repost жоқ 🔁";
-        return;
-    }
-
-    reposts.forEach(key => {
-        const video = JSON.parse(key);
-        const item = document.createElement("div");
-        item.style.cssText = "background:#171722;padding:14px;margin:10px 0;border-radius:12px;text-align:left;";
-        const author = document.createElement("b");
-        author.textContent = video.author;
-        const caption = document.createElement("p");
-        caption.textContent = video.caption;
-        item.append(author, caption);
-        content.appendChild(item);
-    });
+    const count = document.getElementById("myRepostCount");
+    if (count) count.textContent = reposts.length;
+    renderNoxProfileVideos(reposts, "Әзірге Repost жоқ 🔁");
 }
 
 document.querySelectorAll(".profile-tabs button")[2].onclick = showNoxReposts;
+
+// NØX ACCOUNTS FRONTEND V1
+const NOX_API = "http://127.0.0.1:3000";
+
+const authPanel = document.getElementById("noxAuth");
+const authMessage = document.getElementById("authMessage");
+const authUsername = document.getElementById("authUsername");
+const authPassword = document.getElementById("authPassword");
+
+document.getElementById("profileBtn").addEventListener("dblclick", () => {
+    authPanel.style.display = "block";
+    authMessage.textContent = "Welcome to NØX ACCOUNTS";
+});
+
+document.getElementById("authClose").onclick = () => {
+    authPanel.style.display = "none";
+};
+
+async function noxAuthRequest(endpoint) {
+    const username = authUsername.value.trim();
+    const password = authPassword.value;
+
+    authMessage.textContent = "Connecting...";
+
+    try {
+        const response = await fetch(NOX_API + endpoint, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ username, password })
+        });
+
+        const data = await response.json();
+
+        if (!response.ok) {
+            throw new Error(data.error || "Request failed");
+        }
+
+        localStorage.setItem("nox_account_username", data.username);
+        localStorage.setItem("nox_account_token", data.token);
+
+        authMessage.textContent = "Welcome, @" + data.username + "!";
+        document.getElementById("authTitle").textContent = "ACCOUNT ACTIVE";
+        document.getElementById("logoutBtn").style.display = "block";
+
+    } catch (error) {
+        authMessage.textContent = error.message;
+    }
+}
+
+document.getElementById("registerBtn").onclick = () =>
+    noxAuthRequest("/api/register");
+
+document.getElementById("loginBtn").onclick = () =>
+    noxAuthRequest("/api/login");
+
+document.getElementById("logoutBtn").onclick = () => {
+    localStorage.removeItem("nox_account_token");
+    localStorage.removeItem("nox_account_username");
+    authMessage.textContent = "Logged out";
+    document.getElementById("logoutBtn").style.display = "none";
+    document.getElementById("authTitle").textContent = "Create account";
+};
+
+
+// NØX AUTO LOGIN CHECK
+async function noxCheckAccount() {
+    const token = localStorage.getItem("nox_account_token");
+    if (!token) return;
+
+    try {
+        const response = await fetch(NOX_API + "/api/me", {
+            headers: { Authorization: "Bearer " + token }
+        });
+
+        if (!response.ok) throw new Error("Session expired");
+
+        const data = await response.json();
+        localStorage.setItem("nox_account_username", data.username);
+
+        authMessage.textContent = "Welcome back, @" + data.username + "!";
+        document.getElementById("authTitle").textContent = "ACCOUNT ACTIVE";
+        document.getElementById("logoutBtn").style.display = "block";
+    } catch (error) {
+        localStorage.removeItem("nox_account_token");
+        localStorage.removeItem("nox_account_username");
+    }
+}
+
+noxCheckAccount();
+
+console.log("NØX ACCOUNTS FRONTEND READY");
+
+// NØX ACCOUNT BUTTON CONNECTION
+const openNoxAuthBtn = document.getElementById("openNoxAuth");
+
+if (openNoxAuthBtn) {
+    openNoxAuthBtn.onclick = () => {
+        authPanel.style.display = "block";
+
+        const username = localStorage.getItem("nox_account_username");
+
+        if (username) {
+            authMessage.textContent = "Welcome back, @" + username + "!";
+            authTitle.textContent = "ACCOUNT ACTIVE";
+            logoutBtn.style.display = "block";
+        } else {
+            authMessage.textContent = "Welcome to NØX ACCOUNTS";
+        }
+    };
+}
+
+const authTitle = document.getElementById("authTitle");
+const logoutBtn = document.getElementById("logoutBtn");
+
+console.log("NØX ACCOUNT BUTTON READY");
+
+
+
+/* NØX CATEGORY FILTER */
+document.querySelectorAll("#noxCategories button").forEach(button => {
+    button.onclick = () => {
+        activeCategory = button.dataset.category;
+
+        document.querySelectorAll("#noxCategories button").forEach(b => {
+            b.classList.toggle("active", b === button);
+        });
+
+        feed.scrollTop = 0;
+        loadPixabayVideos(activeCategory, true);
+    };
+});
+
+document.querySelector('#noxCategories [data-category="all"]')
+    ?.classList.add("active");
+
+console.log("NØX API CATEGORY FILTER READY");
+
+// NØX SEARCH SYSTEM — IMPROVED
+const searchButton = document.querySelector(".search");
+
+searchButton?.addEventListener("click", () => {
+    document.getElementById("noxSearch")?.remove();
+
+    const box = document.createElement("div");
+    box.id = "noxSearch";
+    box.innerHTML = `
+        <div class="nox-search-panel">
+            <button id="closeNoxSearch">✕</button>
+            <h2>◈ NØX SEARCH</h2>
+            <input id="noxSearchInput" placeholder="Видео немесе автор іздеу...">
+            <p id="noxSearchCount">Іздеу үшін сөз енгізіңіз.</p>
+            <div id="noxSearchResults"></div>
+        </div>
+    `;
+    document.body.appendChild(box);
+
+    const input = box.querySelector("#noxSearchInput");
+    const results = box.querySelector("#noxSearchResults");
+    const count = box.querySelector("#noxSearchCount");
+
+    box.querySelector("#closeNoxSearch").onclick = () => {
+        document.querySelectorAll("#feed .video").forEach(v => v.style.display = "");
+        box.remove();
+    };
+
+    input.addEventListener("input", () => {
+        const query = input.value.toLowerCase().trim();
+        const videos = [...document.querySelectorAll("#feed .video")];
+        let found = 0;
+
+        videos.forEach(video => {
+            const match = !query || video.innerText.toLowerCase().includes(query);
+            video.style.display = match ? "" : "none";
+
+            if (query && match) found++;
+        });
+
+        count.textContent = query
+            ? `Табылған видео: ${found}`
+            : "Іздеу үшін сөз енгізіңіз.";
+
+        results.textContent = query && found === 0
+            ? "Ештеңе табылмады. Басқа сөз енгізіп көр."
+            : "";
+    });
+
+    input.focus();
+});
+
+console.log("NØX SEARCH SYSTEM READY");
+
+// NØX CAMERA SYSTEM
+let noxCameraStream = null;
+let noxRecorder = null;
+let noxChunks = [];
+let noxFacing = "environment";
+
+uploadBtn.onclick = () => {
+    const choice = document.createElement("div");
+    choice.id = "noxCameraChoice";
+    choice.innerHTML = `
+        <div class="nox-camera-box">
+            <h2>NØX CREATE</h2>
+            <button id="noxOpenCamera">📸 Open Camera</button>
+            <button id="noxChooseVideo">🎬 Choose Video</button>
+            <button id="noxCloseChoice">✕ Close</button>
+        </div>
+    `;
+    document.body.appendChild(choice);
+
+    document.getElementById("noxOpenCamera").onclick = () => {
+        choice.remove();
+        openNoxCamera();
+    };
+
+    document.getElementById("noxChooseVideo").onclick = () => {
+        choice.remove();
+        videoInput.click();
+    };
+
+    document.getElementById("noxCloseChoice").onclick = () => choice.remove();
+};
+
+async function openNoxCamera() {
+    const modal = document.createElement("div");
+    modal.id = "noxCameraModal";
+    modal.innerHTML = `
+        <div class="nox-camera-box">
+            <h2>NØX CAMERA</h2>
+            <video id="noxCameraPreview" autoplay muted playsinline></video>
+
+            <select id="noxCameraFilter">
+                <option value="none">Normal</option>
+                <option value="neon">Neon</option>
+                <option value="vintage">Vintage</option>
+                <option value="bw">Black & White</option>
+            </select>
+
+            <div class="nox-camera-controls">
+                <button id="noxSwitchCamera">🔄</button>
+                <button id="noxRecord">🔴 RECORD</button>
+                <button id="noxCloseCamera">✕</button>
+            </div>
+        </div>
+    `;
+    document.body.appendChild(modal);
+
+    const preview = document.getElementById("noxCameraPreview");
+    const filter = document.getElementById("noxCameraFilter");
+    const recordBtn = document.getElementById("noxRecord");
+
+    filter.onchange = () => {
+        const filters = {
+            none: "none",
+            neon: "saturate(2) contrast(1.3) hue-rotate(15deg)",
+            vintage: "sepia(.65) contrast(1.1)",
+            bw: "grayscale(1)"
+        };
+        preview.style.filter = filters[filter.value];
+    };
+
+    async function startCamera() {
+        try {
+            if (noxCameraStream) {
+                noxCameraStream.getTracks().forEach(track => track.stop());
+            }
+
+            noxCameraStream = await navigator.mediaDevices.getUserMedia({
+                video: { facingMode: noxFacing },
+                audio: true
+            });
+
+            preview.srcObject = noxCameraStream;
+        } catch (error) {
+            alert("Камера ашылмады. Рұқсатты тексер.");
+        }
+    }
+
+    await startCamera();
+
+    document.getElementById("noxSwitchCamera").onclick = async () => {
+        noxFacing = noxFacing === "environment" ? "user" : "environment";
+        await startCamera();
+    };
+
+    recordBtn.onclick = () => {
+        if (!noxCameraStream) return;
+
+        if (!noxRecorder || noxRecorder.state === "inactive") {
+            noxChunks = [];
+
+            const mime = MediaRecorder.isTypeSupported("video/webm;codecs=vp8")
+                ? "video/webm;codecs=vp8"
+                : "video/webm";
+
+            noxRecorder = new MediaRecorder(noxCameraStream, { mimeType: mime });
+
+            noxRecorder.ondataavailable = event => {
+                if (event.data.size > 0) noxChunks.push(event.data);
+            };
+
+            noxRecorder.onstop = () => {
+                const blob = new Blob(noxChunks, { type: "video/webm" });
+                const url = URL.createObjectURL(blob);
+
+                addVideo(url, "@nox_creator", "Created with NØX CAMERA");
+                feed.lastElementChild.scrollIntoView({ behavior: "smooth" });
+            };
+
+            noxRecorder.start();
+            recordBtn.textContent = "⏹ STOP";
+        } else {
+            noxRecorder.stop();
+            recordBtn.textContent = "🔴 RECORD";
+        }
+    };
+
+    document.getElementById("noxCloseCamera").onclick = () => {
+        if (noxRecorder && noxRecorder.state === "recording") {
+            noxRecorder.stop();
+        }
+
+        if (noxCameraStream) {
+            noxCameraStream.getTracks().forEach(track => track.stop());
+            noxCameraStream = null;
+        }
+
+        modal.remove();
+    };
+}
+
+console.log("NØX CAMERA SYSTEM READY");
+
+// NØX INBOX SYSTEM — LOCAL MESSAGES
+const inboxButton = document.getElementById("noxInboxBtn");
+
+inboxButton?.addEventListener("click", () => {
+    document.getElementById("noxInbox")?.remove();
+
+    const inbox = document.createElement("section");
+    inbox.id = "noxInbox";
+
+    inbox.innerHTML = `
+        <div class="nox-inbox-header">
+            <button id="closeNoxInbox">←</button>
+            <h2>NØX INBOX</h2>
+        </div>
+
+        <div class="nox-inbox-tabs">
+            <button class="active" data-tab="activity">Activity</button>
+            <button data-tab="messages">Messages</button>
+        </div>
+
+        <div id="noxInboxContent"></div>
+    `;
+
+    document.body.appendChild(inbox);
+
+    const content = inbox.querySelector("#noxInboxContent");
+
+    inbox.querySelector("#closeNoxInbox").onclick = () => inbox.remove();
+
+    function getMessages() {
+        try {
+            const data = JSON.parse(localStorage.getItem("nox_inbox_messages") || "[]");
+            return Array.isArray(data) ? data : [];
+        } catch {
+            return [];
+        }
+    }
+
+    function showActivity() {
+        content.innerHTML = `
+            <p class="nox-inbox-empty">
+                Әзірге жаңа белсенділік жоқ.
+            </p>
+        `;
+    }
+
+    function showMessages() {
+        const messages = getMessages();
+
+        content.innerHTML = `
+            <div id="noxMessageList"></div>
+            <div class="nox-message-input">
+                <input id="noxMessageText" placeholder="Хабарлама жаз...">
+                <button id="noxSendMessage">➤</button>
+            </div>
+        `;
+
+        const list = content.querySelector("#noxMessageList");
+
+        messages.forEach(message => {
+            const item = document.createElement("div");
+            item.className = "nox-message-item";
+
+            const author = document.createElement("strong");
+            author.textContent = "@" + message.username;
+
+            const text = document.createElement("p");
+            text.textContent = message.text;
+
+            const time = document.createElement("small");
+            time.textContent = new Date(message.time).toLocaleString();
+
+            item.append(author, text, time);
+            list.appendChild(item);
+        });
+
+        content.querySelector("#noxSendMessage").onclick = () => {
+            const input = content.querySelector("#noxMessageText");
+            const value = input.value.trim();
+
+            if (!value) return;
+
+            const username =
+                localStorage.getItem("noxProfileNick") ||
+                localStorage.getItem("nox_profile_nick") ||
+                localStorage.getItem("nox_account_username") ||
+                "guest";
+
+            messages.push({
+                username: username.replace(/^@/, ""),
+                text: value,
+                time: Date.now()
+            });
+
+            localStorage.setItem("nox_inbox_messages", JSON.stringify(messages));
+            showMessages();
+        };
+    }
+
+    inbox.querySelectorAll("[data-tab]").forEach(tab => {
+        tab.onclick = () => {
+            inbox.querySelectorAll("[data-tab]").forEach(button =>
+                button.classList.toggle("active", button === tab)
+            );
+
+            if (tab.dataset.tab === "messages") showMessages();
+            else showActivity();
+        };
+    });
+
+    showActivity();
+});
+
+console.log("NØX INBOX SYSTEM READY");

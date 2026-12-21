@@ -8,10 +8,37 @@
 </head>
 <body>
 
+<div id="noxSplash">
+    <div class="splash-logo">◈ NØX</div>
+    <div class="splash-subtitle">SHORTS</div>
+    <div class="splash-loading"></div>
+</div>
+<script>
+window.addEventListener("load", () => {
+    setTimeout(() => {
+        const splash = document.getElementById("noxSplash");
+        if (splash) {
+            splash.classList.add("nox-splash-hide");
+            setTimeout(() => splash.remove(), 600);
+        }
+    }, 3000);
+});
+</script>
+
+
 <header>
     <div class="logo">NØX <span>SHORTS</span></div>
     <button class="search">⌕</button>
 </header>
+
+<nav id="noxCategories">
+    <button data-category="all">🔥 All</button>
+    <button data-category="nature">🌿 Nature</button>
+    <button data-category="animals">🐾 Animals</button>
+    <button data-category="cars">🚗 Cars</button>
+    <button data-category="gaming">🎮 Gaming</button>
+    <button data-category="sport">⚽ Sport</button>
+</nav>
 
 <main id="feed">
     <div class="video">
@@ -33,7 +60,7 @@
     <button>⌕<small>Search</small></button>
     <button class="add" id="uploadBtn">＋</button>
 <input type="file" id="videoInput" accept="video/*" hidden>
-    <button>♡<small>Activity</small></button>
+    <button id="noxInboxBtn">♡<small>Inbox</small></button>
     <button id="profileBtn">♙<small>Profile</small></button>
 </nav>
 
@@ -43,6 +70,7 @@
         <button id="closeProfile">←</button>
         <h2>NØX PROFILE</h2>
         <span>⚙️</span>
+        <button id="openNoxAuth" style="background:#00eaff;color:#101019;border:0;padding:8px 12px;border-radius:9px;font-weight:bold;">🔐 ACCOUNT</button>
     </div>
 
     <div class="profile-head">
@@ -78,5 +106,24 @@
     </div>
 </section>
 \n<script src="script.js"></script>
+
+<section id="noxAuth" style="display:none;position:fixed;inset:0;z-index:9999;background:#101019;color:white;padding:25px;overflow:auto;">
+    <button id="authClose">← Back</button>
+    <h1 style="color:#00eaff;text-align:center;">NØX ACCOUNTS</h1>
+    <h3 id="authTitle">Create account</h3>
+
+    <input id="authUsername" placeholder="Username" maxlength="20"
+    style="width:100%;padding:14px;margin:10px 0;border-radius:10px;">
+
+    <input id="authPassword" type="password" placeholder="Password (8+ characters)"
+    style="width:100%;padding:14px;margin:10px 0;border-radius:10px;">
+
+    <button id="registerBtn">CREATE ACCOUNT</button>
+    <button id="loginBtn">LOGIN</button>
+
+    <p id="authMessage"></p>
+    <button id="logoutBtn" style="display:none;">LOG OUT</button>
+</section>
+
 </body>
 </html>
